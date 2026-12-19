@@ -1,4 +1,6 @@
+import io
 import os
+import zipfile
 from unittest.mock import MagicMock
 
 from pyexcel_xlsxr import get_data
@@ -131,3 +133,24 @@ def test_issue_5():
 
 def get_fixture(file_name):
     return os.path.join("tests", "fixtures", file_name)
+
+
+def test_xlsm_workbook(tmp_path):
+    path = tmp_path / "sample.xlsm"
+    source = get_fixture("issue_1.xlsx")
+    with zipfile.ZipFile(source) as book, zipfile.ZipFile(path, "w") as out:
+        for name in book.namelist():
+            data = book.read(name)
+            if name == "[Content_Types].xml":
+                data = data.replace(
+                    b"openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+                    b"ms-excel.sheet.macroEnabled.main+xml",
+                )
+            out.writestr(name, data)
+
+    expected = get_data(source, library="pyexcel-xlsxr")
+    assert get_data(str(path), library="pyexcel-xlsxr") == expected
+    for content in (io.BytesIO(path.read_bytes()), path.read_bytes()):
+        assert get_data(
+            content, file_type="xlsm", library="pyexcel-xlsxr"
+        ) == expected
