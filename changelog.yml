@@ -5,8 +5,11 @@ releases:
   - action: Fixed
     details:
     - '`#4`: read dates and times from numeric cells with built-in formats or an omitted cell type'
-  date: unreleased
+  - action: Updated
+    details:
+    - 'Keep leading empty cells and implicit cell positions in sparse XLSX rows (#8)'
   version: Unreleased
+  date: tbd
 - changes:
   - action: Fixed
     details:

@@ -200,10 +200,9 @@ def parse_row(row_xml_string, book):
             b"<row", (b"<row " + X14AC_NAMESPACE)
         )
     partial = io.BytesIO(row_xml_string)
-    cells = []
+    values = []
     cell = Cell()
 
-    last_column_number = None
     for action, element in etree.iterparse(partial):
         if element.tag in ["v", "t"]:
             cell.value = element.text
@@ -211,11 +210,10 @@ def parse_row(row_xml_string, book):
             ref = element.attrib.get("r")
             if ref:
                 column_number = column_to_number(ref)
-                if last_column_number is not None:
-                    padding = column_number - last_column_number - 1
-                    if padding > 0:
-                        cells += [Cell() for _ in range(padding)]
-                last_column_number = column_number
+                # Include leading gaps and cells without an explicit reference.
+                padding = column_number - len(values) - 1
+                if padding > 0 and column_number <= 16384:  # XFD
+                    values.extend([""] * padding)
 
             local_type = element.attrib.get("t")
             cell.column_type = local_type
@@ -226,9 +224,9 @@ def parse_row(row_xml_string, book):
                     str(format_id), STANDARD_DATE_FORMATS.get(format_id)
                 )
             parse_cell(cell, book)
-            cells.append(cell)
+            values.append(cell.value)
             cell = Cell()
-    return [c.value for c in cells]
+    return values
 
 
 def parse_cell(cell, book):
