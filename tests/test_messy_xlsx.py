@@ -135,6 +135,7 @@ def test_parse_row():
         time(hour=13, minute=13, second=13),
     ]
 
+
 def test_numeric_date_styles():
     class Book:
         xfs_styles = [0, 14, 164, 21, 19, 46]
@@ -197,6 +198,7 @@ def test_numeric_date_with_1904_epoch():
     row = b'<row><c r="A1" s="1"><v>1</v></c></row>'
     assert parse_row(row, Book()) == [datetime(1904, 1, 2)]
 
+
 def test_parse_row_with_leading_empty_cells():
     row = b'<row r="3"><c r="B3"><v>2</v></c><c r="C3"><v>3</v></c></row>'
     assert parse_row(row, None) == ["", "2", "3"]
@@ -218,7 +220,6 @@ def test_parse_row_starting_after_z():
 def test_parse_row_ignores_out_of_range_column_for_padding():
     row = b'<row r="1"><c r="XFE1"><v>value</v></c></row>'
     assert parse_row(row, None) == ["value"]
-
 
 
 def test_parse_styles():

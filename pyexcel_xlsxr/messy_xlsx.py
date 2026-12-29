@@ -1,6 +1,7 @@
 import io
 import re
 import zipfile
+import posixpath
 from datetime import time, datetime, timedelta
 from functools import cache
 
@@ -10,6 +11,7 @@ from pyexcel_io._compact import OrderedDict
 STYLE_FILENAME = "xl/styles.xml"
 SHARED_STRING = "xl/sharedStrings.xml"
 WORK_BOOK = "xl/workbook.xml"
+WORK_BOOK_RELS = "xl/_rels/workbook.xml.rels"
 SHEET_MATCHER = re.compile(r"xl/worksheets/(?:work)?sheet([0-9]+)?.xml")
 XLSX_ROW_MATCH = re.compile(rb"<row\b[^>]*>.*?</row>", re.DOTALL)
 NUMBER_FMT_MATCHER = re.compile(rb"<numFmts\b[^>]*>.*?</numFmts>", re.DOTALL)
@@ -144,12 +146,35 @@ class XLSXBookSet(object):
             self.zip_file.close()
 
     def make_tables(self):
-        sheet_files = find_sheets(self.zip_file.namelist())
-        for sheet_file in sorted(sheet_files):
-            content = self.zip_file.open(sheet_file).read()
-            sheet_index = get_sheet_index(sheet_file)
-            sheet_name = self.properties["sheets"][sheet_index]
-            yield XLSXTable(sheet_name, content, self)
+        for name, path in self._worksheet_paths():
+            yield XLSXTable(name, self.zip_file.read(path), self)
+
+    def _worksheet_paths(self):
+        # Tab order and worksheet filenames are independent in OOXML.
+        if WORK_BOOK_RELS not in self.zip_file.namelist():
+            files = find_sheets(self.zip_file.namelist())
+            for path in sorted(files, key=get_sheet_index):
+                yield self.properties["sheets"][get_sheet_index(path)], path
+            return
+
+        relationships = etree.fromstring(self.zip_file.read(WORK_BOOK_RELS))
+        targets = {}
+        for rel in relationships:
+            if rel.get("TargetMode") == "External":
+                continue
+            if rel.get("Type", "").endswith("/worksheet"):
+                target = posixpath.join("xl", rel.get("Target"))
+                targets[rel.get("Id")] = posixpath.normpath(target).lstrip("/")
+
+        workbook = etree.fromstring(self.zip_file.read(WORK_BOOK))
+        for sheet in workbook.findall("{*}sheets/{*}sheet"):
+            rel_id = next(
+                (v for k, v in sheet.attrib.items() if k.endswith("}id")),
+                None,
+            )
+            path = targets.get(rel_id)
+            if path is not None:
+                yield sheet.get("name"), path
 
 
 def find_sheets(file_list):
