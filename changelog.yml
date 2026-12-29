@@ -5,8 +5,8 @@ releases:
   - action: Fixed
     details:
     - 'Keep leading empty cells and implicit cell positions in sparse XLSX rows (#8)'
-  date: Unreleased
-  version: Unreleased
+  date: 29.12.2026
+  version: 0.6.3
 - changes:
   - action: Fixed
     details:
