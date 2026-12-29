@@ -136,6 +136,29 @@ def test_parse_row():
     ]
 
 
+def test_parse_row_with_leading_empty_cells():
+    row = b'<row r="3"><c r="B3"><v>2</v></c><c r="C3"><v>3</v></c></row>'
+    assert parse_row(row, None) == ["", "2", "3"]
+
+
+def test_parse_sparse_row_with_implicit_column():
+    row = (
+        b'<row r="2"><c r="C2"><v>x</v></c><c><v>y</v></c>'
+        b'<c r="F2"><v>z</v></c></row>'
+    )
+    assert parse_row(row, None) == ["", "", "x", "y", "", "z"]
+
+
+def test_parse_row_starting_after_z():
+    row = b'<row r="1"><c r="AA1"><v>value</v></c></row>'
+    assert parse_row(row, None) == [""] * 26 + ["value"]
+
+
+def test_parse_row_ignores_out_of_range_column_for_padding():
+    row = b'<row r="1"><c r="XFE1"><v>value</v></c></row>'
+    assert parse_row(row, None) == ["value"]
+
+
 def test_parse_styles():
     sample = b"""
      <styleSheet

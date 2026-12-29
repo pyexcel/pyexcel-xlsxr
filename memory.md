@@ -9,5 +9,6 @@ Read with [AGENT.md](AGENT.md). This is a read-only pyexcel-io plugin for xlsx u
 - Runtime requirements declare `lxml>=3.4.4` and `pyexcel-io>=0.6.2`. Project metadata says Python >=3.6, but `messy_xlsx.py` imports `functools.cache`, introduced in Python 3.9; verify actual compatibility before relying on the metadata.
 
 ## Tests and maintenance
+- Row parsing counts values already emitted, including implicit cells. A reference up to XFD can add leading or internal blanks. Rows are not padded past the last recorded cell.
 - `tests/test_messy_xlsx.py` exercises XML helpers and column references. `tests/test_sheet_order.py` checks reordered tabs and numeric fallback order. Other tests cover readers, detection, filters, streams and regressions using `tests/fixtures/`. Test dependencies include `pyexcel` and `pyexcel-xlsxw`; the project metadata lists pytest. `test.sh` runs pytest under coverage from the repository root; some tests create workbook files.
 - `.moban.yml` imports shared pyexcel-mobans configuration and explicitly maps `README.rst`, `setup.py` and `pyexcel_xlsxr/_version.py`. Check `.moban.d/`, `pyexcel-xlsxr.yml` and the shared configuration before changing generated files; inherited targets may exist.
