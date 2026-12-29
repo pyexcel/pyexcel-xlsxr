@@ -34,8 +34,8 @@ FORMATS = {
     "d-mmm-yy": "date",
     "d-mmm": "date",
     "mmm-yy": "date",
-    "h:mm am/pm": "date",
-    "h:mm:ss am/pm": "date",
+    "h:mm am/pm": "time",
+    "h:mm:ss am/pm": "time",
     "h:mm": "time",
     "h:mm:ss": "time",
     "m/d/yy h:mm": "date",
@@ -97,6 +97,9 @@ STANDARD_FORMATS = {
     47: "mmss.0",
     48: "##0.0e+0",
     49: "@",
+}
+STANDARD_DATE_FORMATS = {
+    code: STANDARD_FORMATS[code] for code in range(14, 23)
 }
 
 
@@ -218,8 +221,10 @@ def parse_row(row_xml_string, book):
             cell.column_type = local_type
             style_int = element.attrib.get("s")
             if style_int:
-                xfs_style_int = book.xfs_styles[int(style_int)]
-                cell.style_string = book.styles.get(str(xfs_style_int))
+                format_id = book.xfs_styles[int(style_int)]
+                cell.style_string = book.styles.get(
+                    str(format_id), STANDARD_DATE_FORMATS.get(format_id)
+                )
             parse_cell(cell, book)
             cells.append(cell)
             cell = Cell()
@@ -233,7 +238,7 @@ def parse_cell(cell, book):
 
 def parse_cell_type(cell):
     cell_type = None
-    if cell.style_string:
+    if cell.style_string and cell.value:
         date_time_flag = (
             re.match(r"^\d+(\.\d+)?$", cell.value)
             and re.match(".*[hsmdyY]", cell.style_string)
@@ -260,7 +265,12 @@ def parse_cell_value(cell, book):
             or (int(cell.value) == 0 and "FALSE")
             or cell.value
         )
-    elif cell.column_type == "n":
+    elif cell.column_type == "n" or (
+        cell.column_type is None
+        and cell.type in ("date", "time")
+        and cell.style_string != "[h]:mm:ss"
+    ):
+        # Numeric cells may omit the type attribute.
         parse_numeric_cell_value(cell, book)
     # else
     #   no action
@@ -269,18 +279,22 @@ def parse_cell_value(cell, book):
 def parse_numeric_cell_value(cell, book):
     try:
         if cell.type == "date":  # date/time
-            if book.properties["date1904"]:
+            serial = float(cell.value)
+            if book.properties.get("date1904"):
                 start = datetime(1904, 1, 1)
             else:
                 start = datetime(1899, 12, 30)
-            cell.value = start + timedelta(float(cell.value))
+                # Excel counts a fictitious 29 February 1900 as day 60.
+                if 0 < serial < 60:
+                    serial += 1
+            cell.value = start + timedelta(days=serial)
         elif cell.type == "time":  # time
             # round to microseconds
             seconds_in_total = int(
                 round((float(cell.value) % 1) * 24 * 60 * 60, 6)
             )
             minutes_in_total = int(seconds_in_total / 60)
-            second = int(minutes_in_total % 60)
+            second = seconds_in_total % 60
             hour = int(minutes_in_total / 60)
             # str(t / 60) + ":" + ('0' + str(t % 60))[-2:]
             cell.value = time(
@@ -327,11 +341,8 @@ def parse_book_properties(book_content):
         partial = io.BytesIO(apr)
         for action, element in etree.iterparse(partial, ("end",)):
             if element.tag == "workbookPr":
-                value = element.attrib.get("date1904")
-                if value:
-                    properties["date1904"] = value.lower().strip() == "true"
-                else:
-                    properties["date1904"] = False
+                value = element.attrib.get("date1904", "")
+                properties["date1904"] = value.lower().strip() in ("true", "1")
 
     ns = (
         "http://schemas.openxmlformats.org/"

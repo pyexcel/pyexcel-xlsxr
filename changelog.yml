@@ -4,6 +4,12 @@ releases:
 - changes:
   - action: Fixed
     details:
+    - '`#4`: read dates and times from numeric cells with built-in formats or an omitted cell type'
+  date: unreleased
+  version: Unreleased
+- changes:
+  - action: Fixed
+    details:
     - 'Fix freeze when parsing certain corrupt XLSX files'
     - 'Fix reading of files with more than 26 columns'
   - action: Updated
