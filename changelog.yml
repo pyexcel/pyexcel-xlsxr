@@ -4,6 +4,12 @@ releases:
 - changes:
   - action: Fixed
     details:
+    - 'Keep leading empty cells and implicit cell positions in sparse XLSX rows (#8)'
+  date: Unreleased
+  version: Unreleased
+- changes:
+  - action: Fixed
+    details:
     - 'Fix freeze when parsing certain corrupt XLSX files'
     - 'Fix reading of files with more than 26 columns'
   - action: Updated
