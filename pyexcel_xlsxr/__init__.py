@@ -12,16 +12,17 @@ from pyexcel_io.plugins import IOPluginInfoChainV2
 from pyexcel_xlsxr._version import __author__, __version__  # noqa
 
 __FILE_TYPE__ = "xlsx"
+__FILE_TYPES__ = ["xlsx", "xlsm"]
 
 IOPluginInfoChainV2(__name__).add_a_reader(
     relative_plugin_class_path="xlsxr.XLSXBook",
     locations=["file", "memory"],
-    file_types=[__FILE_TYPE__],
+    file_types=__FILE_TYPES__,
     stream_type="binary",
 ).add_a_reader(
     relative_plugin_class_path="xlsxr.XLSXBookInContent",
     locations=["content"],
-    file_types=[__FILE_TYPE__],
+    file_types=__FILE_TYPES__,
     stream_type="binary",
 )
 
