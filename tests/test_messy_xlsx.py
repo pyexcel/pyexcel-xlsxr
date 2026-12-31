@@ -302,6 +302,44 @@ def test_parse_shared_strings():
     assert list(content) == ["Date", "Time"]
 
 
+def test_parse_shared_strings_with_formatted_runs():
+    sample = (
+        '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/'
+        '2006/main">'
+        '<si><r><t xml:space="preserve">Do </t></r>'
+        "<r><rPr><b/></rPr><t>NOT</t></r>"
+        '<r><rPr><sz val="11"/></rPr>'
+        '<t xml:space="preserve"> exceed 5 mm</t></r></si>'
+        "<si><t>plain</t></si>"
+        "<si><t>\u8ab2\u9577</t>"
+        '<rPh sb="0" eb="2"><t>\u30ab\u30c1\u30e7\u30a6</t></rPh>'
+        '<phoneticPr fontId="1"/></si>'
+        "<si/>"
+        "</sst>"
+    ).encode("utf-8")
+    assert list(parse_shared_strings(sample)) == [
+        "Do NOT exceed 5 mm",
+        "plain",
+        "\u8ab2\u9577",
+        "",
+    ]
+
+
+def test_parse_row_with_formatted_inline_string():
+    row = (
+        b'<row r="1">'
+        b'<c r="A1" t="inlineStr"><is><t>plain</t></is></c>'
+        b'<c r="B1" t="inlineStr"><is><r><t>Do </t></r>'
+        b"<r><rPr><b/></rPr><t>NOT</t></r></is></c>"
+        b'<c r="C1"><v>7</v></c></row>'
+    )
+    assert [str(value) for value in parse_row(row, None)] == [
+        "plain",
+        "Do NOT",
+        "7",
+    ]
+
+
 def test_column_to_number_a1():
     assert column_to_number("A1") == 1
 

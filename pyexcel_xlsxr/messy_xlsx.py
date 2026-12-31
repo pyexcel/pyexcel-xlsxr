@@ -21,6 +21,11 @@ DATE_1904_MATCHER = re.compile(rb"<workbookPr\b.*?/>", re.DOTALL)
 # "xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac"
 # But it not used for now
 X14AC_NAMESPACE = b'xmlns:x14ac="http://not.used.com/"'
+# Text is either in one <t> or, when only a part of it is formatted, in the
+# <t> of each <r> run. The <t> of a phonetic hint (<rPh>) is not cell text.
+TEXT_NODES = etree.XPath(
+    "*[local-name()='t'] | *[local-name()='r']/*[local-name()='t']"
+)
 
 # see also ruby-roo lib at: http://github.com/hmcgowan/roo
 FORMATS = {
@@ -229,8 +234,10 @@ def parse_row(row_xml_string, book):
     cell = Cell()
 
     for action, element in etree.iterparse(partial):
-        if element.tag in ["v", "t"]:
+        if element.tag == "v":
             cell.value = element.text
+        elif element.tag == "is":
+            cell.value = parse_text(element)
         elif element.tag in ["c"]:
             ref = element.attrib.get("r")
             if ref:
@@ -391,8 +398,8 @@ def parse_book_properties(book_content):
 def parse_shared_strings(content):
     root = etree.fromstring(content)
     for si in root.iterchildren():
-        content = ""
-        for text in si.iterchildren():
-            if text.text:
-                content += text.text
-        yield (content)
+        yield parse_text(si)
+
+
+def parse_text(element):
+    return "".join(node.text or "" for node in TEXT_NODES(element))

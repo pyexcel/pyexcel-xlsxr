@@ -4,6 +4,12 @@ releases:
 - changes:
   - action: Fixed
     details:
+    - 'Read the text of cells in which only a part is formatted, instead of an empty or cut value'
+  date: tbd
+  version: 0.6.4
+- changes:
+  - action: Fixed
+    details:
     - 'Keep leading empty cells and implicit cell positions in sparse XLSX rows (#8)'
     - 'Read dates and times from numeric cells with built-in formats or an omitted cell type (#4)'
   date: 31.12.2026
