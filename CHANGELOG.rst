@@ -1,12 +1,14 @@
 Change log
 ================================================================================
 
-0.6.3 - 29.12.2026
+0.6.3 - 31.12.2026
 --------------------------------------------------------------------------------
 
 **Fixed**
 
 #. Keep leading empty cells and implicit cell positions in sparse XLSX rows (#8)
+#. Read dates and times from numeric cells with built-in formats or an omitted
+   cell type (#4)
 
 0.6.2 - 31.10.2025
 --------------------------------------------------------------------------------
