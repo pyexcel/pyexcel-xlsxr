@@ -1,5 +1,3 @@
-nose
-mock;python_version<"3"
 codecov
 coverage
 flake8
@@ -11,3 +9,4 @@ moban
 moban_jinja2_github
 pyexcel
 pyexcel-xlsxw
+pytest

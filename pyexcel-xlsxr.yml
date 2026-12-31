@@ -1,10 +1,10 @@
 overrides: "pyexcel.yaml"
 name: "pyexcel-xlsxr"
 nick_name: "xlsxr"
-version: "0.6.2"
-current_version: "0.6.2"
-release: "0.6.2"
-copyright_year: 2015-2024
+version: "0.6.3"
+current_version: "0.6.3"
+release: "0.6.3"
+copyright_year: 2015-2026
 file_type: xlsx
 nodocs: true
 dependencies:
@@ -14,5 +14,7 @@ description: "Read xlsx file using partial xml"
 test_dependencies:
   - pyexcel
   - pyexcel-xlsxw
+  - pytest
 python_requires: ">=3.6"
 min_python_version: "3.6"
+use_pytest: true

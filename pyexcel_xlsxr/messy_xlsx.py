@@ -1,6 +1,7 @@
 import io
 import re
 import zipfile
+import posixpath
 from datetime import time, datetime, timedelta
 from functools import cache
 
@@ -10,6 +11,7 @@ from pyexcel_io._compact import OrderedDict
 STYLE_FILENAME = "xl/styles.xml"
 SHARED_STRING = "xl/sharedStrings.xml"
 WORK_BOOK = "xl/workbook.xml"
+WORK_BOOK_RELS = "xl/_rels/workbook.xml.rels"
 SHEET_MATCHER = re.compile(r"xl/worksheets/(?:work)?sheet([0-9]+)?.xml")
 XLSX_ROW_MATCH = re.compile(rb"<row\b[^>]*>.*?</row>", re.DOTALL)
 NUMBER_FMT_MATCHER = re.compile(rb"<numFmts\b[^>]*>.*?</numFmts>", re.DOTALL)
@@ -34,8 +36,8 @@ FORMATS = {
     "d-mmm-yy": "date",
     "d-mmm": "date",
     "mmm-yy": "date",
-    "h:mm am/pm": "date",
-    "h:mm:ss am/pm": "date",
+    "h:mm am/pm": "time",
+    "h:mm:ss am/pm": "time",
     "h:mm": "time",
     "h:mm:ss": "time",
     "m/d/yy h:mm": "date",
@@ -98,6 +100,9 @@ STANDARD_FORMATS = {
     48: "##0.0e+0",
     49: "@",
 }
+STANDARD_DATE_FORMATS = {
+    code: STANDARD_FORMATS[code] for code in range(14, 23)
+}
 
 
 class XLSXTable(object):
@@ -141,12 +146,35 @@ class XLSXBookSet(object):
             self.zip_file.close()
 
     def make_tables(self):
-        sheet_files = find_sheets(self.zip_file.namelist())
-        for sheet_file in sorted(sheet_files):
-            content = self.zip_file.open(sheet_file).read()
-            sheet_index = get_sheet_index(sheet_file)
-            sheet_name = self.properties["sheets"][sheet_index]
-            yield XLSXTable(sheet_name, content, self)
+        for name, path in self._worksheet_paths():
+            yield XLSXTable(name, self.zip_file.read(path), self)
+
+    def _worksheet_paths(self):
+        # Tab order and worksheet filenames are independent in OOXML.
+        if WORK_BOOK_RELS not in self.zip_file.namelist():
+            files = find_sheets(self.zip_file.namelist())
+            for path in sorted(files, key=get_sheet_index):
+                yield self.properties["sheets"][get_sheet_index(path)], path
+            return
+
+        relationships = etree.fromstring(self.zip_file.read(WORK_BOOK_RELS))
+        targets = {}
+        for rel in relationships:
+            if rel.get("TargetMode") == "External":
+                continue
+            if rel.get("Type", "").endswith("/worksheet"):
+                target = posixpath.join("xl", rel.get("Target"))
+                targets[rel.get("Id")] = posixpath.normpath(target).lstrip("/")
+
+        workbook = etree.fromstring(self.zip_file.read(WORK_BOOK))
+        for sheet in workbook.findall("{*}sheets/{*}sheet"):
+            rel_id = next(
+                (v for k, v in sheet.attrib.items() if k.endswith("}id")),
+                None,
+            )
+            path = targets.get(rel_id)
+            if path is not None:
+                yield sheet.get("name"), path
 
 
 def find_sheets(file_list):
@@ -197,10 +225,9 @@ def parse_row(row_xml_string, book):
             b"<row", (b"<row " + X14AC_NAMESPACE)
         )
     partial = io.BytesIO(row_xml_string)
-    cells = []
+    values = []
     cell = Cell()
 
-    last_column_number = None
     for action, element in etree.iterparse(partial):
         if element.tag in ["v", "t"]:
             cell.value = element.text
@@ -208,22 +235,23 @@ def parse_row(row_xml_string, book):
             ref = element.attrib.get("r")
             if ref:
                 column_number = column_to_number(ref)
-                if last_column_number is not None:
-                    padding = column_number - last_column_number - 1
-                    if padding > 0:
-                        cells += [Cell() for _ in range(padding)]
-                last_column_number = column_number
+                # Include leading gaps and cells without an explicit reference.
+                padding = column_number - len(values) - 1
+                if padding > 0 and column_number <= 16384:  # XFD
+                    values.extend([""] * padding)
 
             local_type = element.attrib.get("t")
             cell.column_type = local_type
             style_int = element.attrib.get("s")
             if style_int:
-                xfs_style_int = book.xfs_styles[int(style_int)]
-                cell.style_string = book.styles.get(str(xfs_style_int))
+                format_id = book.xfs_styles[int(style_int)]
+                cell.style_string = book.styles.get(
+                    str(format_id), STANDARD_DATE_FORMATS.get(format_id)
+                )
             parse_cell(cell, book)
-            cells.append(cell)
+            values.append(cell.value)
             cell = Cell()
-    return [c.value for c in cells]
+    return values
 
 
 def parse_cell(cell, book):
@@ -233,7 +261,7 @@ def parse_cell(cell, book):
 
 def parse_cell_type(cell):
     cell_type = None
-    if cell.style_string:
+    if cell.style_string and cell.value:
         date_time_flag = (
             re.match(r"^\d+(\.\d+)?$", cell.value)
             and re.match(".*[hsmdyY]", cell.style_string)
@@ -260,7 +288,12 @@ def parse_cell_value(cell, book):
             or (int(cell.value) == 0 and "FALSE")
             or cell.value
         )
-    elif cell.column_type == "n":
+    elif cell.column_type == "n" or (
+        cell.column_type is None
+        and cell.type in ("date", "time")
+        and cell.style_string != "[h]:mm:ss"
+    ):
+        # Numeric cells may omit the type attribute.
         parse_numeric_cell_value(cell, book)
     # else
     #   no action
@@ -269,18 +302,22 @@ def parse_cell_value(cell, book):
 def parse_numeric_cell_value(cell, book):
     try:
         if cell.type == "date":  # date/time
-            if book.properties["date1904"]:
+            serial = float(cell.value)
+            if book.properties.get("date1904"):
                 start = datetime(1904, 1, 1)
             else:
                 start = datetime(1899, 12, 30)
-            cell.value = start + timedelta(float(cell.value))
+                # Excel counts a fictitious 29 February 1900 as day 60.
+                if 0 < serial < 60:
+                    serial += 1
+            cell.value = start + timedelta(days=serial)
         elif cell.type == "time":  # time
             # round to microseconds
             seconds_in_total = int(
                 round((float(cell.value) % 1) * 24 * 60 * 60, 6)
             )
             minutes_in_total = int(seconds_in_total / 60)
-            second = int(minutes_in_total % 60)
+            second = seconds_in_total % 60
             hour = int(minutes_in_total / 60)
             # str(t / 60) + ":" + ('0' + str(t % 60))[-2:]
             cell.value = time(
@@ -327,11 +364,8 @@ def parse_book_properties(book_content):
         partial = io.BytesIO(apr)
         for action, element in etree.iterparse(partial, ("end",)):
             if element.tag == "workbookPr":
-                value = element.attrib.get("date1904")
-                if value:
-                    properties["date1904"] = value.lower().strip() == "true"
-                else:
-                    properties["date1904"] = False
+                value = element.attrib.get("date1904", "")
+                properties["date1904"] = value.lower().strip() in ("true", "1")
 
     ns = (
         "http://schemas.openxmlformats.org/"

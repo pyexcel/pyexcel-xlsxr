@@ -136,6 +136,92 @@ def test_parse_row():
     ]
 
 
+def test_numeric_date_styles():
+    class Book:
+        xfs_styles = [0, 14, 164, 21, 19, 46]
+        styles = {"164": "yyyy-mm-dd hh:mm:ss"}
+        properties = {}
+        shared_strings = ["label"]
+
+    row = b"""
+        <row>
+          <c r="A1" s="1"><v>43879</v></c>
+          <c r="B1" s="2"><v>43879.5</v></c>
+          <c r="C1" s="1" t="n"><v>43879</v></c>
+          <c r="D1" s="3"><v>0.5003472222222222</v></c>
+          <c r="E1" s="0"><v>43879</v></c>
+          <c r="F1" s="1" t="s"><v>0</v></c>
+          <c r="G1" s="4"><v>0.5</v></c>
+          <c r="H1" s="1"><v/></c>
+          <c r="I1" s="5"><v>1.5</v></c>
+        </row>"""
+    assert parse_row(row, Book()) == [
+        datetime(2020, 2, 18),
+        datetime(2020, 2, 18, 12),
+        datetime(2020, 2, 18),
+        time(12, 0, 30),
+        "43879",
+        "label",
+        time(12),
+        None,
+        "1.5",
+    ]
+
+
+def test_numeric_date_around_excel_leap_day():
+    class Book:
+        xfs_styles = [0, 14]
+        styles = {}
+        properties = {}
+
+    row = b"""
+        <row>
+          <c r="A1" s="1"><v>1</v></c>
+          <c r="B1" s="1"><v>59.5</v></c>
+          <c r="C1" s="1"><v>60</v></c>
+          <c r="D1" s="1"><v>61</v></c>
+        </row>"""
+    assert parse_row(row, Book()) == [
+        datetime(1900, 1, 1),
+        datetime(1900, 2, 28, 12),
+        datetime(1900, 2, 28),
+        datetime(1900, 3, 1),
+    ]
+
+
+def test_numeric_date_with_1904_epoch():
+    class Book:
+        xfs_styles = [0, 14]
+        styles = {}
+        properties = parse_book_properties(b'<workbookPr date1904="1"/>')
+
+    row = b'<row><c r="A1" s="1"><v>1</v></c></row>'
+    assert parse_row(row, Book()) == [datetime(1904, 1, 2)]
+
+
+def test_parse_row_with_leading_empty_cells():
+    row = b'<row r="3"><c r="B3"><v>2</v></c><c r="C3"><v>3</v></c></row>'
+    assert parse_row(row, None) == ["", "2", "3"]
+
+
+def test_parse_sparse_row_with_implicit_column():
+    row = (
+        b'<row r="2"><c r="C2"><v>x</v></c><c><v>y</v></c>'
+        b'<c r="F2"><v>z</v></c></row>'
+    )
+    assert parse_row(row, None) == ["", "", "x", "y", "", "z"]
+
+
+def test_parse_row_starting_after_z():
+    row = b'<row r="1"><c r="AA1"><v>value</v></c></row>'
+    assert parse_row(row, None) == [""] * 26 + ["value"]
+
+
+def test_parse_row_ignores_out_of_range_column_for_padding():
+    row = b'<row r="1"><c r="XFE1"><v>value</v></c></row>'
+    assert parse_row(row, None) == ["value"]
+
+
 def test_parse_styles():
     sample = b"""
      <styleSheet
